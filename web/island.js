@@ -294,7 +294,7 @@
     ctx = el.canvas.getContext("2d", { alpha: false, desynchronized: true });
     el.canvas.addEventListener("contextrestored", repaint);
     motion = still.matches ? 0 : cfg.caretMs;
-    queue = { seed: cfg.queue?.seed, from: cfg.queue?.from ?? 0, quotes: cfg.quotes ?? [], next: 0 };
+    queue = { selected: cfg.selected?.[0], seed: cfg.queue?.seed, from: cfg.queue?.from ?? 0, quotes: cfg.quotes ?? [], next: 0 };
     seed = null;
     textGen = -1;
     if (cfg.rtl || cfg.joining) mountShaped(el, cfg.rtl);
@@ -716,16 +716,41 @@
     return q.refilling;
   }
 
+  // Mirror the current cursor for older tabs, but keep up to twelve separate
+  // shuffles. Re-read at deal time so an open tab retains other setups.
+  function rememberQuote() {
+    const cursor = `${queue.seed}.${queue.from + queue.next}`;
+    const attrs = "; Path=/; Max-Age=31536000; SameSite=Lax";
+    const key = `${cfg.quoteLanguage}:${cfg.quoteGroups}:`;
+    const raw = document.cookie.split("; ").find(c => c.startsWith("typer_queues="));
+    let recent = [];
+    try { if (raw) recent = decodeURIComponent(raw.slice(13)).split("|"); } catch {}
+    recent = recent.filter(s => !s.startsWith(key) && /^[\w+]+:\d+:\w+\.\d+$/.test(s) && s.length <= 90);
+    recent.unshift(key + cursor);
+    document.cookie = `typer_queues=${encodeURIComponent(recent.slice(0, 12).join("|"))}${attrs}`;
+    document.cookie = `typer_queue=${cursor}${attrs}`;
+  }
+
   // Hands the next quote to the core. False when there is none to hand.
   async function nextQuote() {
     const mine = queue;
     if (queue.next >= queue.quotes.length) await refill();
     if (queue !== mine || el === null) return false;
-    const q = queue.quotes[queue.next];
+    const q = queue.selected ?? queue.quotes[queue.next];
     if (q === undefined) return false;
-    queue.next++;
-    document.cookie = `typer_queue=${queue.seed}.${queue.from + queue.next}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    if (queue.quotes.length - queue.next <= 5) refill();
+    if (queue.selected) {
+      queue.selected = null; // direct links do not consume the shuffle
+    } else {
+      queue.next++;
+      rememberQuote();
+      if (queue.next === 1 && cfg.selected) {
+        const url = new URL(location.href);
+        url.searchParams.delete("id");
+        url.searchParams.set("q", cfg.quoteGroups);
+        history.replaceState(history.state, "", url);
+      }
+      if (queue.quotes.length - queue.next <= 5) refill();
+    }
     const text = encoder.encode(q.text);
     const source = encoder.encode(q.source);
     const lang = encoder.encode(cfg.quoteLanguage);
@@ -734,7 +759,7 @@
     m.set(text, p);
     m.set(source, p + text.length);
     m.set(lang, p + text.length + source.length);
-    ex.mt_set_quote(text.length, source.length, lang.length, q.id, q.group);
+    ex.mt_set_quote(text.length, source.length, lang.length, q.id, q.group, q.next ?? 0);
     return true;
   }
 

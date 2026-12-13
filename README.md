@@ -108,15 +108,7 @@ flowchart LR
 
 **Identity** is a random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie, of which the server keeps only the SHA-256. Every POST must come from the site's own origin, and writes are rate-limited per client address.
 
-<table>
-  <tr><th align="left">At a glance</th><th align="left"></th></tr>
-  <tr><td>Server binary, every asset embedded</td><td>1.3 MB</td></tr>
-  <tr><td>Typing surface (<code>core.wasm</code>, English list included)</td><td>46 KB brotli</td></tr>
-  <tr><td>JavaScript and CSS</td><td>18 KB brotli</td></tr>
-  <tr><td>First visit to the test page, fonts included</td><td>about 100 KB</td></tr>
-  <tr><td>Code: engine · server · island · web</td><td>3.2k · 4.4k · 0.9k · 2.6k lines</td></tr>
-  <tr><td>Dependencies</td><td>Odin's core library and the system SQLite</td></tr>
-</table>
+The Books texts are served a deal at a time (20 quotes); word lists load on demand. They aren't embedded in WASM. To measure a build use `wc -c build/web/*.br` (scripts, styles and WASM, excluding fonts).
 
 ## Build and run
 
@@ -127,6 +119,8 @@ You need Odin at the version in [`.odinversion`](.odinversion), `clang` and `was
 ./build.sh            # build the packs, the web assets, core.wasm and build/typer
 build/typer serve /tmp/typer --packs build/packs
 ```
+
+Run `./scripts/test.sh` with Python 3.9+ and Node.js installed for pack and native checks. Browser tests also need Playwright (see CI).
 
 Then open <http://127.0.0.1:9334>. `./build.sh pack` and `./build.sh web` build single stages.
 
@@ -169,6 +163,6 @@ Schema upgrades use the `sqlite3` CLI to save a consistent copy in a private `pr
 
 ## Credits and license
 
-The test rules, the stats and every word list and quote come from [Monkeytype](https://github.com/monkeytypegame/monkeytype) (GPL-3.0), so typer is GPL-3.0 as well; see [`LICENSE`](LICENSE). The fonts are [DM Mono](https://fonts.google.com/specimen/DM+Mono) and [Quando](https://fonts.google.com/specimen/Quando), both under the SIL Open Font License; see [`web/fonts`](web/fonts).
+The [Books shelves](library/) use public-domain prose. The test rules, stats, 444 other word lists and 15,828 other quotes come from [Monkeytype](https://github.com/monkeytypegame/monkeytype) (GPL-3.0), so typer is GPL-3.0 as well; see [`LICENSE`](LICENSE). The fonts are [DM Mono](https://fonts.google.com/specimen/DM+Mono) and [Quando](https://fonts.google.com/specimen/Quando), both under the SIL Open Font License; see [`web/fonts`](web/fonts).
 
 <sub>Screenshots show a local demo with made-up typists.</sub>

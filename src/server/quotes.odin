@@ -112,7 +112,17 @@ deal_quotes :: proc(c: ^Quote_Collection, groups: u32, seed: u64, from, n: int, 
 	return out
 }
 
-write_quotes_json :: proc(b: ^strings.Builder, quotes: []engine.Quote) {
+// Book IDs run consecutively in reading order within each source.
+next_excerpt :: proc(c: ^Quote_Collection, q: engine.Quote) -> u32 {
+	if strings.has_suffix(c.pack.language, "_books") {
+		if next, ok := engine.quote_by_id(&c.pack, q.id + 1); ok && next.source == q.source {
+			return next.id
+		}
+	}
+	return 0
+}
+
+write_quotes_json :: proc(b: ^strings.Builder, c: ^Quote_Collection, quotes: []engine.Quote) {
 	strings.write_byte(b, '[')
 	for q, i in quotes {
 		if i > 0 do strings.write_byte(b, ',')
@@ -124,6 +134,9 @@ write_quotes_json :: proc(b: ^strings.Builder, quotes: []engine.Quote) {
 		engine.json_string(b, q.text)
 		strings.write_string(b, `,"source":`)
 		engine.json_string(b, q.source)
+		if next := next_excerpt(c, q); next != 0 {
+			fmt.sbprintf(b, `,"next":%d`, next)
+		}
 		strings.write_byte(b, '}')
 	}
 	strings.write_byte(b, ']')
@@ -144,4 +157,32 @@ parse_queue :: proc(v: string) -> (seed: u64, pos: int, ok: bool) {
 		return
 	}
 	return s, p, true
+}
+
+// Most recently dealt setups, keyed by canonical collection and length mask.
+// A browser upgrading from a single cursor continues at exactly that offset.
+migrate_queue :: proc(req: ^Request, res: ^Response) -> string {
+	if recent := cookie(req, "typer_queues"); recent != "" do return recent
+	seed, pos, ok := parse_queue(cookie(req, QUEUE_COOKIE))
+	if !ok do return ""
+	// Use the last saved setup BEFORE a new selection replaces it. With no
+	// saved quote setup we cannot identify the old pool; use the first
+	// legacy collection visited, never one of the new book shelves.
+	if old, valid := setup_from_query(cookie(req, SETUP_COOKIE)); valid && old.mode == .Quote {
+		if c := quote_collection(old.language); c != nil && !strings.has_suffix(c.pack.language, "_books") {
+			recent := fmt.tprintf("%s:%d:%x.%d", c.pack.language, old.quotes, seed, pos)
+			set_header(res, "set-cookie", strings.concatenate({"typer_queues=", url_encode(recent), LONG_COOKIE}))
+			return recent
+		}
+	}
+	return ""
+}
+
+queue_cursor :: proc(req: ^Request, recent, language: string, groups: u32) -> (u64, int, bool) {
+	if recent == "" && !strings.has_suffix(language, "_books") do return parse_queue(cookie(req, QUEUE_COOKIE))
+	prefix := fmt.tprintf("%s:%d:", language, groups)
+	for item in strings.split(recent, "|") {
+		if strings.has_prefix(item, prefix) do return parse_queue(item[len(prefix):])
+	}
+	return 0, 0, false
 }

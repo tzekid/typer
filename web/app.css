@@ -1680,3 +1680,35 @@ td.date a {
 ::highlight(typed-correct) { color: var(--text); }
 ::highlight(typed-error) { color: var(--error); }
 ::highlight(typed-extra) { color: var(--error-extra); }
+
+/* Book shelves */
+.books { max-width: 54rem; margin: auto; }
+.books p { max-width: 45rem; line-height: 1.65; color: var(--sub); }
+.shelf {
+  display: grid;
+  grid-template-columns: 20rem 1fr;
+  gap: 1rem;
+  border-top: 1px solid var(--border);
+  padding: 1.4rem 0;
+  font-size: 0.88rem;
+}
+.shelf h3 { margin: 0 0 0.45rem; font-size: 1.15rem; }
+.shelf ul { list-style: none; margin: 0; padding: 0; }
+.shelf a { display: inline-block; padding: 0.38rem 0; }
+.shelf .mix { display: flex; flex-wrap: wrap; column-gap: 0.8rem; }
+.shelf .mix a, .languages small { color: var(--sub); }
+.shelf .mix a:hover { color: var(--text); }
+.languages li { break-inside: avoid; overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  .shelf { grid-template-columns: 1fr; gap: 0.6rem; }
+  .shelf a { padding-block: 0.6rem; }
+}
+.history-quote {
+  display: block;
+  max-width: 16rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 60rem) {
+  .bar .book-link { width: 11rem; justify-content: center; }
+}

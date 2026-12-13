@@ -208,6 +208,10 @@ route :: proc(req: ^Request, res: ^Response) {
 		}
 	case strings.has_prefix(p, "/packs/") && get:
 		serve_pack(req, res)
+	case p == "/books" && get:
+		b := strings.builder_make()
+		render_books_page(&b, page_for(req))
+		html_response(res, &b)
 	case p == "/quotes" && get:
 		quotes_window(req, res)
 	case p == "/results" && post:
@@ -253,7 +257,7 @@ route :: proc(req: ^Request, res: ^Response) {
 			allow = "POST"
 		case p == "/settings":
 			allow = "GET, HEAD, POST"
-		case p == "/", p == "/healthz", p == "/readyz", p == "/history", p == "/leaderboard", p == "/me", p == "/quotes", p == "/languages", strings.has_prefix(p, "/results/"), strings.has_prefix(p, "/key/"), strings.has_prefix(p, "/assets/"), strings.has_prefix(p, "/packs/"):
+		case p == "/", p == "/books", p == "/healthz", p == "/readyz", p == "/history", p == "/leaderboard", p == "/me", p == "/quotes", p == "/languages", strings.has_prefix(p, "/results/"), strings.has_prefix(p, "/key/"), strings.has_prefix(p, "/assets/"), strings.has_prefix(p, "/packs/"):
 			allow = "GET, HEAD"
 		}
 		if allow == "" {
@@ -357,47 +361,52 @@ test_page :: proc(req: ^Request, res: ^Response) {
 			return
 		}
 		s = qs
-
 	} else if c := cookie(req, SETUP_COOKIE); c != "" {
 		if cs, ok := setup_from_query(c); ok {
 			s = cs
 		}
 	}
 	page := Test_Page{setup = s}
+	recent := migrate_queue(req, res)
 	if s.mode == .Quote {
 		collection := quote_collection(s.language)
+		if id := query_value(req.query, "id"); id != "" {
+			n, ok := strconv.parse_u64(id, 10)
+			if !ok || n > 0x7fff_ffff || collection == nil {
+				respond_text(res, 404, "unknown quote")
+				return
+			}
+			q, found := engine.quote_by_id(&collection.pack, u32(n))
+			if !found {
+				respond_text(res, 404, "unknown quote")
+				return
+			}
+			page.selected = {q}
+			s.quotes = 1 << q.group
+			page.setup = s
+		}
 		if collection == nil {
-			s.mode = .Words
-			s.mode2 = 25
+			redirect(res, fmt.tprintf("/languages?mode=quote&q=%d&lang=%s", s.quotes, url_encode(s.language)))
+			return
+		}
+		seed, pos, ok := queue_cursor(req, recent, collection.pack.language, s.quotes)
+		if !ok {
+			raw: [8]u8
+			crypto.rand_bytes(raw[:])
+			seed = transmute(u64)raw
+		}
+		page.seed = seed
+		page.from = pos
+		page.quotes = deal_quotes(collection, s.quotes, seed, pos, DEAL)
+		if len(page.quotes) == 0 && s.quotes != QUOTE_ALL {
+			s.quotes = QUOTE_ALL
 			q := strings.builder_make()
 			setup_query(&q, s)
 			redirect(res, strings.concatenate({"/?", strings.to_string(q)}))
 			return
-		} else {
-			seed, pos, ok := parse_queue(cookie(req, QUEUE_COOKIE))
-			if !ok {
-				raw: [8]u8
-				crypto.rand_bytes(raw[:])
-				seed = transmute(u64)raw
-				pos = 0
-				v := strings.builder_make()
-				strings.write_u64(&v, seed, 16)
-				strings.write_string(&v, ".0")
-				set_header(res, "set-cookie", strings.concatenate({QUEUE_COOKIE, "=", strings.to_string(v), LONG_COOKIE}))
-			}
-			page.seed = seed
-			page.from = pos
-			page.quotes = deal_quotes(collection, s.quotes, seed, pos, DEAL)
-			if len(page.quotes) == 0 && s.quotes != QUOTE_ALL {
-				s.quotes = QUOTE_ALL
-				q := strings.builder_make()
-				setup_query(&q, s)
-				redirect(res, strings.concatenate({"/?", strings.to_string(q)}))
-				return
-			}
 		}
 	}
-	if req.query != "" {
+	if req.query != "" && len(page.selected) == 0 {
 		q := strings.builder_make()
 		setup_query(&q, s)
 		set_header(res, "set-cookie", strings.concatenate({SETUP_COOKIE, "=", url_encode(strings.to_string(q)), LONG_COOKIE, "; HttpOnly"}))
@@ -420,7 +429,7 @@ quotes_window :: proc(req: ^Request, res: ^Response) {
 		return
 	}
 	b := strings.builder_make()
-	write_quotes_json(&b, deal_quotes(collection, u32(groups), seed, from, DEAL))
+	write_quotes_json(&b, collection, deal_quotes(collection, u32(groups), seed, from, DEAL))
 	res.type = "application/json"
 	res.body = transmute([]u8)strings.to_string(b)
 }
@@ -587,6 +596,7 @@ replay :: proc(record: []u8, verify_targets := false, upload := false) -> (r: Re
 	if setup.mode == .Quote {
 		r.view.quote_group = i32(r.quote.group)
 		r.view.quote_source = r.quote.source
+		r.view.next_excerpt = next_excerpt(g_quotes[setup.language], r.quote)
 	}
 	return r, true
 }
@@ -724,6 +734,14 @@ board_from_query :: proc(q: string) -> Board {
 	}
 	if board.mode == .Quote {
 		board.language = engine.quote_language(board.language)
+		if c := g_quotes[board.language]; c != nil && c.counts[board.qgroup] == 0 {
+			for count, i in c.counts {
+				if count > 0 {
+					board.qgroup = i32(i)
+					break
+				}
+			}
+		}
 	}
 	return board
 }
@@ -731,6 +749,10 @@ board_from_query :: proc(q: string) -> Board {
 @(private)
 leaderboard_page :: proc(req: ^Request, res: ^Response) {
 	board := board_from_query(req.query)
+	if board.mode == .Quote && g_quotes[board.language] == nil {
+		redirect(res, "/languages?board=1&mode=quote")
+		return
+	}
 	b := strings.builder_make()
 	render_leaderboard_page(&b, page_for(req), board, db_board(&g_db, board))
 	html_response(res, &b)

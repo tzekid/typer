@@ -92,6 +92,7 @@ State :: struct {
 	quote_source:  [dynamic]u8,
 	quote_lang:    [dynamic]u8,
 	quote_id:      i32,
+	next_excerpt:  u32,
 	quote_group:   i32,
 	prefix:        [dynamic]f32,
 	words:         [dynamic]Word_Layout,
@@ -179,7 +180,7 @@ mt_inbox :: proc "c" (n: u32) -> [^]u8 {
 
 // The next quote, from the inbox: text, then source, then quote language.
 @(export)
-mt_set_quote :: proc "c" (text_len, source_len, lang_len: u32, id: u32, group: i32) {
+mt_set_quote :: proc "c" (text_len, source_len, lang_len: u32, id: u32, group: i32, next: u32) {
 	context = ctx()
 	t := s.inbox[:text_len]
 	src := s.inbox[text_len:text_len + source_len]
@@ -192,6 +193,7 @@ mt_set_quote :: proc "c" (text_len, source_len, lang_len: u32, id: u32, group: i
 	append(&s.quote_lang, ..lang)
 	s.quote_group = group
 	s.quote_id = i32(id)
+	s.next_excerpt = next
 }
 
 @(export)
@@ -562,6 +564,7 @@ report :: proc() {
 	if s.setup.mode == .Quote {
 		view.quote_group = s.quote_group
 		view.quote_source = string(s.quote_source[:])
+		view.next_excerpt = s.next_excerpt
 	}
 	engine.render_result(&s.html, view)
 	if s.record != nil {

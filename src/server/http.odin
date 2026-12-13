@@ -1,5 +1,7 @@
 package server
 
+import engine "../engine"
+
 import "base:runtime"
 import "base:intrinsics"
 import "core:sys/posix"
@@ -565,16 +567,7 @@ url_decode :: proc(s: string, allocator := context.allocator) -> (string, bool) 
 
 url_encode :: proc(s: string) -> string {
 	b := strings.builder_make()
-	hex := "0123456789ABCDEF"
-	for c in transmute([]u8)s {
-		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
-			strings.write_byte(&b, c)
-		} else {
-			strings.write_byte(&b, '%')
-			strings.write_byte(&b, hex[c >> 4])
-			strings.write_byte(&b, hex[c & 0xF])
-		}
-	}
+	engine.write_url_encoded(&b, s)
 	return strings.to_string(b)
 }
 

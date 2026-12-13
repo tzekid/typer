@@ -16,6 +16,7 @@ Result_View :: struct {
 	typist:       string, // server-side, display name
 	quote_group:  i32, // quote mode
 	quote_source: string,
+	next_excerpt: u32,
 }
 
 mode_label :: proc(b: ^strings.Builder, s: Setup) {
@@ -58,6 +59,29 @@ fixed :: proc(v: f64, decimals: int, allocator := context.temp_allocator) -> str
 	return strings.to_string(b)
 }
 
+write_url_encoded :: proc(b: ^strings.Builder, s: string) {
+	hex := "0123456789ABCDEF"
+	for c in transmute([]u8)s {
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			strings.write_byte(b, c)
+		} else {
+			strings.write_byte(b, '%')
+			strings.write_byte(b, hex[c >> 4])
+			strings.write_byte(b, hex[c & 0xF])
+		}
+	}
+}
+
+quote_link :: proc(b: ^strings.Builder, language: string, id: u32, label: string) {
+	strings.write_string(b, `<a href="/?mode=quote&amp;lang=`)
+	write_url_encoded(b, language)
+	strings.write_string(b, `&amp;id=`)
+	strings.write_int(b, int(id))
+	strings.write_string(b, `">`)
+	html_text(b, label)
+	strings.write_string(b, `</a>`)
+}
+
 render_result :: proc(b: ^strings.Builder, v: Result_View) {
 	r := v.result
 	strings.write_string(b, `<section class="result"><div class="big">`)
@@ -93,9 +117,17 @@ render_result :: proc(b: ^strings.Builder, v: Result_View) {
 		stat(b, "afk", strings.concatenate({fixed(f64(r.afk_duration), 0), "s"}, t))
 	}
 	strings.write_string(b, `</div>`)
-	if v.setup.mode == .Quote && v.quote_source != "" {
+	if v.setup.mode == .Quote {
 		strings.write_string(b, `<p class="source"><span class="label">source</span> `)
-		html_text(b, v.quote_source)
+		if v.quote_source != "" {
+			html_text(b, v.quote_source)
+			strings.write_string(b, ` · `)
+		}
+		quote_link(b, v.setup.language, u32(v.setup.mode2), "quote link")
+		if v.next_excerpt != 0 {
+			strings.write_string(b, ` · `)
+			quote_link(b, v.setup.language, v.next_excerpt, "next excerpt")
+		}
 		strings.write_string(b, `</p>`)
 	}
 	if v.invalid != "" {
