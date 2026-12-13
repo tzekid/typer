@@ -64,7 +64,8 @@ No npm, no framework, no accounts.
 </p>
 
 - **Modes.** Time (15, 30, 60, 120 s), words (10, 25, 50, 100) and quotes (short, medium, long, thicc or all), with punctuation and numbers.
-- **Content.** 444 word lists and 15,828 quotes, all from Monkeytype. Each browser gets its own shuffled quote queue, so no quote repeats until the pool runs out.
+- **Content.** 454 word lists and 22,147 quotes across 97 quote collections. The browser remembers 12 recent shuffles by collection and length selection. Each shuffle goes through its pool before repeating; overlapping selections can share passages.
+- **[Books](https://typer.plosca.ru/books).** 6,319 of those quotes are original-language excerpts from [27 public-domain works](library/). Find an author, start short and choose **next excerpt** after a result to follow the book (with gaps). **Next test** shuffles instead. Share a **quote link** without advancing anyone’s shuffle, or practice 1,000 historical words per shelf in time and words modes. The ten `*_books` setups have their own scores under the usual rules, separate from the original lists.
 - **Typists without accounts.** Your first finished test gives your browser a typist with a generated name. Rename it on `/me`, where a key link takes the same typist to another device.
 - **Offline results.** A finished test waits in the browser outbox and retries when the connection returns. If browser storage is unavailable, keep the tab open until the result saves.
 - **Themes and motion.** Light, dark or the system's. Smooth motion is optional: the caret glides along a line and finished lines slide out of view.

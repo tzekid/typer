@@ -56,7 +56,7 @@ Original-language texts from the following public-domain editions, transcribed b
 
 ## Reproduction and compatibility
 
-[editions.tsv](editions.tsv) records language, ebook number, first and last body lines (one-based, inclusive), SHA-256 of the entire original UTF-8 download, and in-game credit. We used `https://www.gutenberg.org/cache/epub/NUMBER/pgNUMBER.txt`. Online files can change; a hash mismatch requires reviewing the edition again, not updating a hash blindly. No downloads from this site during builds or CI.
+[editions.tsv](editions.tsv) records language, ebook number, first and last body lines (one-based, inclusive), SHA-256 of the entire UTF-8 download after normalizing CRLF/CR line endings to LF, and in-game credit. We used `https://www.gutenberg.org/cache/epub/NUMBER/pgNUMBER.txt`. Online files can change; a hash mismatch requires reviewing the edition again, not updating a hash blindly. No downloads from this site during builds or CI.
 
 From the repo root, after `./build.sh upstream`:
 
@@ -66,7 +66,7 @@ python3 scripts/books.py --sources DIR         # reproduce and compare, DIR/NUMB
 # --sources DIR --write regenerates files; use only for unpublished shelves
 ```
 
-The generator normalizes Unicode, folds typography to keyboard punctuation, joins wrapped lines and removes emphasis and some dialogue markers. It filters on alphabet, spelling artifacts, punctuation, sentence boundaries and markup, ranks whole paragraphs first with a stable digest tie-break, reserves a short opening, then packs non-overlapping spans and restores reading order. These are heuristics, not an assurance of perfect sentences. Groups are 45–100, 101–300, 301–600 and 601–850 characters. Against the language’s base quotes and accepted selections we reject exact matches ignoring punctuation, spaces and case, and passages with more than 40% repeated eight-word windows.
+The generator normalizes Unicode, folds typography to keyboard punctuation, joins wrapped lines and removes emphasis markup. Romanian stress accents are simplified and comma-below letters standardized. It filters on alphabet, spelling artifacts, punctuation, sentence boundaries and markup, ranks whole paragraphs first with a stable digest tie-break, reserves a short opening, then packs non-overlapping spans and restores reading order. These are heuristics, not an assurance of perfect sentences. Groups are 55–100, 101–300, 301–600 and 601–850 characters. Against the language’s base quotes and accepted selections we reject exact matches ignoring punctuation, spaces and case, and passages with more than 40% repeated eight-word windows.
 
 For words we count repeated lowercase forms of 4–13 letters outside the base vocabulary, plus German nouns suggested by article/possessive context, excluding some known names. We keep 1,000 distinct forms per language, sampled uniformly in-game like other lists. There can be overlap with extended dictionaries, inflected forms and names. Review new alphabets on real keyboards, source spans and samples across all lengths, and check for OCR, verse, slurs and boilerplate before accepting new editions.
 
