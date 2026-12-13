@@ -18,6 +18,30 @@ import engine "../../src/engine"
 // Licensed by Dansk Sprog- og Litteraturselskab for use only with their permission.
 EXCLUDED :: [?]string{"danish_1k", "danish_10k"}
 
+// Keep both catalogues sorted together. A local pack must never replace
+// a pinned upstream pack: its name is also a replay and competition key.
+inputs :: proc(upstream, library: string) -> []os.File_Info {
+	files := make([dynamic]os.File_Info)
+	for dir in ([?]string{upstream, library}) {
+		entries, err := os.read_all_directory_by_path(dir, context.allocator)
+		if err != nil {
+			fmt.eprintfln("pack: read %s: %v", dir, err)
+			os.exit(1)
+		}
+		for f in entries {
+			if strings.has_suffix(f.name, ".json") do append(&files, f)
+		}
+	}
+	slice.sort_by(files[:], proc(a, b: os.File_Info) -> bool {return a.name < b.name})
+	for f, i in files {
+		if i > 0 && f.name == files[i-1].name {
+			fmt.eprintfln("pack: duplicate %s", f.name)
+			os.exit(1)
+		}
+	}
+	return files[:]
+}
+
 main :: proc() {
 	args := os.args
 	if len(args) != 3 {
@@ -31,20 +55,12 @@ main :: proc() {
 		os.exit(1)
 	}
 
-	files, err := os.read_all_directory_by_path(src, context.allocator)
-	if err != nil {
-		fmt.eprintfln("pack: read %s: %v", src, err)
-		os.exit(1)
-	}
-	slice.sort_by(files, proc(a, b: os.File_Info) -> bool {return a.name < b.name})
+	files := inputs(src, "library/languages")
 
 	keep := context.allocator
 	index := strings.builder_make()
 	packed := 0
 	files_loop: for fi in files {
-		if !strings.has_suffix(fi.name, ".json") {
-			continue
-		}
 		name := fi.name[:len(fi.name) - 5]
 		for x in EXCLUDED {
 			if name == x {
@@ -81,18 +97,10 @@ pack_quotes :: proc(static_dir, out: string, keep: runtime.Allocator) {
 		fmt.eprintfln("pack: create %s/quotes: %v", out, err)
 		os.exit(1)
 	}
-	files, err := os.read_all_directory_by_path(src, context.allocator)
-	if err != nil {
-		fmt.eprintfln("pack: read %s: %v", src, err)
-		os.exit(1)
-	}
-	slice.sort_by(files, proc(a, b: os.File_Info) -> bool {return a.name < b.name})
+	files := inputs(src, "library/quotes")
 	index := strings.builder_make(keep)
 	total := 0
 	for fi in files {
-		if !strings.has_suffix(fi.name, ".json") {
-			continue
-		}
 		arena: virtual.Arena
 		_ = virtual.arena_init_growing(&arena)
 		defer virtual.arena_destroy(&arena)

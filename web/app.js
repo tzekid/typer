@@ -214,18 +214,22 @@
     if (key) key.focus({ preventScroll: true });
   });
 
-  // ------ filter: typing in it narrows a list (the languages)
+  // ------ filter: languages and books
+
+  const searchable = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/_/g, " ");
 
   document.addEventListener("input", (e) => {
     const box = e.target.closest("[data-filter]");
     if (!box) return;
-    const needle = box.value.trim().toLowerCase().replace(/\s+/g, "_");
+    const needle = searchable(box.value.trim()).replace(/\s+/g, " ");
     let shown = 0;
     for (const item of document.querySelectorAll(box.dataset.filter)) {
-      const hit = item.textContent.includes(needle);
+      const lang = item.closest(".shelf")?.dataset.lang || "";
+      const hit = searchable(lang + " " + item.querySelector("a").firstChild.textContent).includes(needle);
       item.hidden = !hit;
       shown += hit;
     }
+    for (const shelf of document.querySelectorAll(".shelf")) shelf.hidden = !shelf.querySelector("li:not([hidden])");
     const none = document.querySelector("[data-none]");
     if (none) none.hidden = shown > 0;
   });

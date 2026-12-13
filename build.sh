@@ -31,7 +31,7 @@ pack() {
   odin build tools/pack -out:build/pack -o:speed "${VET[@]}"
   ./build/pack "$STATIC" build/packs
   # Served as is to browsers that accept brotli; -q 9 is within 10% of -q 11
-  # in size and ten times faster over all 444 packs.
+  # in size and ten times faster over the full catalogue.
   find build/packs/lang -name '*.bin' -print0 | xargs -0 -P 8 -I{} brotli -q 9 -f -o {}.br {}
 }
 
@@ -41,7 +41,12 @@ hash10() {
 }
 
 web() {
-  [[ -f build/packs/lang/english.bin.br ]] || pack
+  # A checkout upgraded in place may already have the old upstream packs.
+  local index=build/packs/quotes.tsv
+  if [[ ! -f build/packs/lang/english.bin.br || ! -f "$index" ]] ||
+    [[ -n "$(find library tools/pack -newer "$index" -print -quit)" ]]; then
+    pack
+  fi
   mkdir -p build/web
   odin build src/island -target:freestanding_wasm32 -no-entry-point -o:size -source-code-locations:obfuscated "${VET[@]}" -out:build/web/core.wasm
   cp web/island.js web/app.js build/web/

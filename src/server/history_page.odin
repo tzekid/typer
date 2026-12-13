@@ -725,6 +725,15 @@ render_history_recent :: proc(b: ^strings.Builder, g: ^History_Group, query: str
 		w(b, `">`)
 		write_date(b, s.created_at)
 		w(b, `</a>`)
+		if s.setup.mode == .Quote {
+			if c := g_quotes[s.setup.language]; c != nil {
+				if q, found := engine.quote_by_id(&c.pack, u32(s.setup.mode2)); found {
+					w(b, `<small class="history-quote">`)
+					engine.quote_link(b, s.setup.language, q.id, q.source if q.source != "" else "quote link")
+					w(b, `</small>`)
+				}
+			}
+		}
 		if !s.valid do w(b, `<span class="history-invalid">Invalid</span>`)
 		if s.id == g.best.id do w(b, `<span class="history-best-label">Personal best</span>`)
 		w(b, `</td><td class="num">`)

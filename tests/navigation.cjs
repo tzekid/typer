@@ -49,6 +49,68 @@ async function run() {
       await page.reload();
       assert.equal(await input.inputValue(), 'Fresh name');
     });
+    await check('book search, exact link, Unicode result and ordered continuation', async context => {
+      const page = await context.newPage();
+      await page.goto(base + '/books');
+      const search = page.locator('[data-filter]');
+      await search.fill('povesti');
+      assert.equal(await page.locator('.shelf li:visible').count(), 1);
+      await search.press('Enter');
+      const text = page.locator('#words-text');
+      await page.waitForFunction(() => document.getElementById('words-text')?.textContent.length);
+      const first = await text.textContent();
+      assert.match(first, /^Dacă mergeau voinicii/);
+      assert.equal(new URL(page.url()).searchParams.get('id'), '62916001');
+      const saved = page.waitForResponse(r => r.url() === base + '/results');
+      await page.keyboard.type(first, {delay: 55});
+      const response = await saved;
+      assert.equal(response.status(), 201);
+      const tampered = Buffer.from(response.request().postDataBuffer());
+      tampered.writeInt32LE(62916002, 12);
+      const rejected = await context.request.post(base + '/results', {
+        headers: {origin: base, 'content-type': 'application/octet-stream'}, data: tampered,
+      });
+      assert.equal(rejected.status(), 400);
+      const next = page.getByRole('link', {name: 'next excerpt'});
+      const href = '/?mode=quote&lang=romanian_books&id=62916002';
+      assert.equal(await next.getAttribute('href'), href);
+      await page.locator('[data-result-link]:visible').click();
+      await page.waitForURL(/\/results\/\d+$/);
+      assert.equal(await next.getAttribute('href'), href);
+      await next.click();
+      await page.waitForURL(base + href);
+      await page.waitForFunction(() => document.getElementById('words-text')?.textContent.length);
+      assert.notEqual(await text.textContent(), first);
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(() => !location.search.includes('id='));
+      assert.equal((await context.request.get(base + href + '000')).status(), 404);
+    });
+    await check('an old queue continues across length and language switches', async context => {
+      await context.addCookies([
+        { name: 'typer_queue', value: '12ab.51', url: base },
+        { name: 'typer_setup', value: encodeURIComponent('mode=quote&lang=english_1k&q=2'), url: base, httpOnly: true },
+      ]);
+      const page = await context.newPage();
+      const open = async setup => {
+        await page.goto(base + '/?mode=quote&' + setup);
+        await page.waitForFunction(() => document.getElementById('words-text')?.textContent.length);
+        return page.locator('#typer-config').evaluate(el => JSON.parse(el.textContent));
+      };
+      const first = await open('lang=romanian_books&q=2');
+      assert.equal(first.queue.from, 0);
+      const old = await open('lang=english_1k&q=2');
+      assert.deepEqual(old.queue, {seed: '12ab', from: 51});
+      await open('lang=english&q=4');
+      const book = await open('lang=romanian_books&q=8');
+      assert.equal(book.queue.from, 0);
+      assert.equal(new Set(book.quotes.map(q => q.id)).size, 20);
+      const back = await open('lang=english&q=2');
+      assert.deepEqual(back.queue, {seed: '12ab', from: 52});
+      assert.deepEqual(back.quotes[0], old.quotes[1]);
+      await page.goto(base + '/?mode=quote&lang=greek');
+      assert.equal(new URL(page.url()).pathname, '/languages');
+      assert.match(await page.locator('main').innerText(), /No quote collection for greek/);
+    });
     await check('a language without medium quotes opens an available quote and remembers it', async context => {
       const page = await context.newPage();
       await page.goto(base + '/?mode=quote&q=2&lang=slovak');

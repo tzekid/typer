@@ -119,7 +119,7 @@ page_start :: proc(b: ^strings.Builder, p: Page, title: string, kind: string, pr
 
 @(private)
 page_end :: proc(b: ^strings.Builder) {
-	w(b, `</main><footer class="foot"><a href="https://github.com/tzekid/typer">source</a> · rules, words and quotes from <a href="https://monkeytype.com">Monkeytype</a></footer></body></html>`)
+	w(b, `</main><footer class="foot"><a href="https://github.com/tzekid/typer">source</a> · <a href="/books">books</a> · based on <a href="https://monkeytype.com">Monkeytype</a></footer></body></html>`)
 }
 
 // A row of the settings and "you" pages: what it is on the left, the
@@ -222,6 +222,7 @@ int_label :: proc(n: i32) -> string {
 
 Test_Page :: struct {
 	setup:  Test_Setup,
+	selected: []engine.Quote, // direct link, separate from the shuffle
 	quotes: []engine.Quote, // dealt queue window, quote mode
 	seed:   u64,
 	from:   int,
@@ -231,11 +232,9 @@ render_test_page :: proc(b: ^strings.Builder, p: Page, t: Test_Page) {
 	s := t.setup
 	collection := quote_collection(s.language)
 	page_start(b, p, "typer", "test", {"DMMono-latin.woff2", "core.wasm"})
-	// The bar keeps its width whatever the mode: punctuation and numbers dim
-	// for quotes, and every mode's options share one stacked slot.
 	w(b, `<nav class="bar" aria-label="test setup"><span class="group`)
 	if s.mode == .Quote {
-		w(b, ` off" title="quotes come with their own punctuation and numbers"><span>punctuation</span><span>numbers</span>`)
+		w(b, ` book-link"><a href="/books">books ↗</a>`)
 	} else {
 		w(b, `">`)
 		x := s
@@ -326,7 +325,11 @@ render_test_page :: proc(b: ^strings.Builder, p: Page, t: Test_Page) {
 		w(b, `","from":`)
 		strings.write_int(b, t.from)
 		w(b, `},"quotes":`)
-		write_quotes_json(b, t.quotes)
+		write_quotes_json(b, collection, t.quotes)
+		if len(t.selected) > 0 {
+			w(b, `,"selected":`)
+			write_quotes_json(b, collection, t.selected)
+		}
 	}
 	w(b, `}</script>`)
 	page_end(b)
@@ -475,6 +478,7 @@ render_leaderboard_page :: proc(b: ^strings.Builder, p: Page, board: Board, rows
 		w(b, `>`)
 		if m == .Quote {
 			for name, g in engine.QUOTE_GROUP_NAMES {
+				if c := g_quotes[quote_lang]; c != nil && c.counts[g] == 0 do continue
 				board_link(b, name, Board{mode = .Quote, qgroup = i32(g), language = quote_lang}, here && board.qgroup == i32(g))
 			}
 		} else {
@@ -549,6 +553,14 @@ render_settings_page :: proc(b: ^strings.Builder, p: Page) {
 
 render_languages_page :: proc(b: ^strings.Builder, p: Page, s: Test_Setup, board: Maybe(Board), languages: []string) {
 	page_start(b, p, "languages · typer", "languages")
+	if s.mode == .Quote && board == nil {
+		if quote_collection(s.language) == nil {
+			w(b, `<p>No quote collection for `)
+			engine.html_text(b, s.language)
+			w(b, `. Choose one below.</p>`)
+		}
+		w(b, `<p><a href="/books">Browse books by author</a> · counts for the selected length / total</p>`)
+	}
 	w(b, `<div class="find"><input type="search" placeholder="find a language" aria-label="find a language" autocomplete="off" data-filter=".languages li" autofocus></div><ul class="languages">`)
 	for l in languages {
 		w(b, `<li><a href="`)
@@ -558,12 +570,25 @@ render_languages_page :: proc(b: ^strings.Builder, p: Page, s: Test_Setup, board
 		} else {
 			x := s
 			x.language = l
+			if s.mode == .Quote && available(g_quotes[l], s.quotes) == 0 do x.quotes = QUOTE_ALL
 			setup_href(b, x)
 		}
 		w(b, `"`)
 		if l == (engine.quote_language(s.language) if s.mode == .Quote else s.language) do w(b, ` class="on"`)
 		w(b, `>`)
 		engine.html_text(b, l)
+		if s.mode == .Quote && board == nil {
+			c := g_quotes[l]
+			w(b, ` <small>`)
+			if n := available(c, s.quotes); n > 0 {
+				strings.write_int(b, n)
+				w(b, ` / `)
+			} else {
+				w(b, `all `)
+			}
+			strings.write_int(b, len(c.pack.records))
+			w(b, `</small>`)
+		}
 		w(b, `</a></li>`)
 	}
 	w(b, `</ul><p class="empty" data-none hidden>No language by that name.</p>`)
